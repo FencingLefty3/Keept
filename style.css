@@ -253,7 +253,13 @@ form {
     align-items: center;
     justify-content: center;
 }
-#accountDialog button {
+#accountDialog button[type="submit"] {
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#accountDialog .logOut {
     background: transparent;
     outline: none;
     border: none;

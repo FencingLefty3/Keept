@@ -87,10 +87,16 @@ authForm.addEventListener('submit', async (e) => {
 })
 
 authDlg.addEventListener('cancel', (e) => { if (!user) e.preventDefault() })
+
 //------------------ Account ------------------//
+
+const emailForm = $('emailForm')
+const emailMsg = $('emailMsg')
 
 $('settings').addEventListener('click', () => {
     $('accountEmail').textContent = user?.email ?? ''
+    emailForm.hidden = true
+    emailMsg.textContent = ''
     $('accountDialog').showModal()
 })
 
@@ -100,6 +106,35 @@ $('accountDialog').addEventListener('click', (e) => {
     const inside = e.clientX >= r.left && e.clientX <= r.right &&
                    e.clientY >= r.top  && e.clientY <= r.bottom
     if (!inside) $('accountDialog').close()
+})
+
+$('changeEmail').addEventListener('click', () => {
+    emailForm.hidden = !emailForm.hidden
+    if (!emailForm.hidden) emailForm.elements['newEmail'].focus()
+})
+
+emailForm.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const newEmail = emailForm.elements['newEmail'].value.trim().toLowerCase()
+
+    if (newEmail === user?.email) {
+        emailMsg.textContent = 'New email cannot be the same as current.'
+        return
+    }
+    
+    const { error } = await sb.auth.updateUser(
+        { email: newEmail },
+        { emailRedirectTo: location.origin + location.pathname }
+    )
+
+    if (error) {
+        emailMsg.textContent = error.message
+        return
+    }
+
+    emailMsg.textContent = 'Confirmation email sent.'
+    emailForm.reset()
+    emailForm.hidden = true
 })
 
 $('logOut').addEventListener('click', async () => {
