@@ -3,6 +3,8 @@
 <head>
     <html lang="en">
     <meta charset="utf-8">
+    <title>Keept</title>
+    <link rel="icon" href="keeptLogo.png">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
     <link rel="stylesheet" href="https://unpkg.com/lucide-static@latest/font/lucide.css" />
@@ -164,6 +166,51 @@
             </div>
         </form>
     </dialog>
+
+    <!------------------------------------------- Auth ----------------------------------------------------->
+
+    <dialog id="authDialog">
+        <form id="authForm">
+            <h2>Sign In</h2>
+            <li id="emailInput">
+                <it class="title">
+                    <input type="email" name="email" required>
+                    <p>Email</p>
+                </it>
+                <button style="background: var(--red);" type="submit"><div class="icon-arrow-right"></div></button>
+            </li>
+            <li id="codeInput">
+                <it class="title">
+                    <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10">
+                    <p>One Time Passcode</p>
+                </it>
+                <button style="background: var(--red);" type="submit"><div class="icon-arrow-right"></div></button>
+            </li>
+            <p id="authMsg" role="status"></p>
+        </form>
+        
+    </dialog>
+     <!------------------------------------------- Account ----------------------------------------------------->
+    <dialog id="accountDialog">
+        
+        <li style="justify-content: center;"><h1 style="margin-bottom: 0.2rem;" id="accountEmail"></h1>
+        <a style="font-size: 2rem;margin-bottom: 1rem;" href="#" id="changeEmail">Change Email</a></li>
+
+        <form id="emailForm" hidden>
+            <li>
+                <it class="title">
+                    <input type="email" name="newEmail" required autocomplete="email">
+                    <p>New email</p>
+                </it>
+                <button type="submit" aria-label="Send confirmation"><div class="icon-arrow-right"></div></button>
+            </li>
+        </form>
+        <p id="emailMsg" role="status"></p>
+
+        <button id="logOut">Log Out</button>
+
+    </dialog>
+
 
 </body>
 </html>

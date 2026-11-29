@@ -8,12 +8,17 @@ const KEY  = 'keept.missions'
 
 //------------------ supabase -----------------//
 
-import {createClient} from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.57.4'
 import { projectURL, ANON } from './config.js'
 
-
 const sb = createClient(projectURL, ANON)
+const authDlg = $('authDialog')
+const authForm = $('authForm')
+const authMsg = $('authMsg')
+
 let user = null
+let missions = []
+let pendingEmail = null
 
 async function sendCode(email) {
     const { error } = await sb.auth.signInWithOtp({
@@ -28,25 +33,84 @@ async function verifyCode(email, token) {
     if (error) throw error
 }
 
-sb.auth.onAuthStateChange(async (_event, session) => {
+let loadedFor = null
+
+sb.auth.onAuthStateChange((_event, session) => {
     user = session?.user ?? null
-    if (!user) return showLogin()
-    await migrateLocal()
-    missions = await loadMissions()
-    render()
+    setTimeout(async () => {
+        console.log('auth event', _event, user?.email)
+        if (!user) {
+            loadedFor = null
+            missions = []
+            render()
+            return showLogin()
+        }
+        if (loadedFor === user.id) return
+        loadedFor = user.id
+        await migrateLocal()
+        missions = await loadMissions()
+        render()
+    }, 0)
+})
+
+async function showLogin() {
+    pendingEmail = null
+    $('emailInput').hidden = false
+    $('codeInput').hidden = true
+    authForm.elements['code'].required = false
+    authMsg.textContent = ''
+    if (!authDlg.open) authDlg.showModal()
+}
+
+authForm.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    const f = new FormData(authForm)
+    try {
+        if (!pendingEmail) {
+            const email = f.get('email').trim().toLowerCase()
+            await sendCode(email)
+            pendingEmail = email
+            $('emailInput').hidden = true
+            $('codeInput').hidden = false
+            authForm.elements['code'].required = true
+            authForm.elements['code'].focus()
+            authMsg.textContent = 'Code Sent'
+        } else {
+            await verifyCode(pendingEmail, f.get('code').trim())
+            authDlg.close()
+            authForm.reset()
+            pendingEmail = null
+        }
+    } catch (err) {
+        authMsg.textContent = err.message
+    }
+})
+
+authDlg.addEventListener('cancel', (e) => { if (!user) e.preventDefault() })
+//------------------ Account ------------------//
+
+$('settings').addEventListener('click', () => {
+    $('accountEmail').textContent = user?.email ?? ''
+    $('accountDialog').showModal()
+})
+
+$('accountDialog').addEventListener('click', (e) => {
+    if (e.target !== $('accountDialog')) return
+    const r = $('accountDialog').getBoundingClientRect()
+    const inside = e.clientX >= r.left && e.clientX <= r.right &&
+                   e.clientY >= r.top  && e.clientY <= r.bottom
+    if (!inside) $('accountDialog').close()
+})
+
+$('logOut').addEventListener('click', async () => {
+    $('accountDialog').close()
+    await sb.auth.signOut()
 })
 
 
 
 //------------------ storage ------------------//
-let missions = loadMission().map(m => {
-    if (m.deadline === undefined && m.deatline !== undefined) {
-        m.deadline = m.deatline
-    }
-    delete m.deatline
-    return m
-})
-async function loadMission() {
+async function loadMissions() {
     const { data, error } = await sb.from('missions').select('*').order('created_at')
     if (error) { console.error(error); return [] }
     return data
@@ -59,6 +123,16 @@ async function deleteMission(id) {
     const { error } = await sb.from('missions').delete().eq('id', id)
     if (error) console.error(error)
 }
+
+async function migrateLocal() {
+    let old = []
+    try { old = JSON.parse(localStorage.getItem(KEY)) || [] } catch {}
+    if (!old.length) return
+    const rows = old.map(({ deatline, ...m }) => ({ ...m, deadline: m.deadline || deatline || null }))
+    const { error } = await sb.from('missions').upsert(rows)
+    if (!error) localStorage.removeItem(KEY)
+}
+
 //------------------ dialog -------------------//
 function setType(t) {
     dlg.dataset.type = t
@@ -100,7 +174,7 @@ form.addEventListener('submit', (e) => {
     if (type === 'goal') {
         m.target = Number(f.get('target')) || 1
         m.unit = (f.get('unit') || '').trim()
-        m.deadline = (f.get('date') || '').trim()
+        m.deadline = (f.get('date') || '').trim() || null
         m.progress = 0
     } else {
         m.times = Number(f.get('times')) || 1
@@ -109,7 +183,7 @@ form.addEventListener('submit', (e) => {
         m.log = []
     }
     missions.push(m)
-    save()
+    saveMission(m)
     render()
     dlg.close()
 })
@@ -223,7 +297,7 @@ function card(m) {
         el.append(holdButton(m.type === 'goal' ? 'Hold to add 1' : 'Hold to confirm', () => {
             if (m.type === 'goal') m.progress++
             else m.log.push(ymd(new Date()))
-            save()
+            saveMission(m)
             render()
         }))
     }
@@ -283,14 +357,14 @@ editForm.addEventListener('submit', (e) => {
     if (m.type === 'goal') {
         m.target = Number(value('target')) || 1
         m.unit = value('unit').trim()
-        m.deadline = value('date')
+        m.deadline = value('date') || null
     } else {
         m.times = Number(value('times')) || 1
         m.unit = value('unit').trim()
         m.period = value('period')
     }
 
-    save()
+    saveMission(m)
     render()
     editDlg.close()
 })
@@ -298,8 +372,9 @@ editForm.addEventListener('submit', (e) => {
 $('cancelEdit').addEventListener('click', () => editDlg.close())
 $('deleteMission').addEventListener('click', () => {
     if (!confirm('Delete this mission?')) return
-    missions = missions.filter(m => m.id !== editDlg.dataset.id)
-    save()
+    const id = editDlg.dataset.id
+    missions = missions.filter(m => m.id !== id)
+    deleteMission(id)
     render()
     editDlg.close()
 })

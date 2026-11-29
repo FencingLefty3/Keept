@@ -6,8 +6,12 @@
 
     font-family: Helvetica, sans-serif;
 }
+[hidden] { display: none !important; }
+dialog:modal { position: fixed; inset: 0; margin: auto; }
+
 body {
     display: flex;
+    position: relative;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
@@ -121,12 +125,50 @@ li > it {
     -webkit-backdrop-filter: blur(20px);  
     backdrop-filter: blur(20px);
 }
-#createMission:open, #editMission:open {
+#authDialog {
+    width: 90%;
+    min-height: 40%;
+
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0.4rem;
+
+    border-radius: 15px;
+    border: 4px solid #b07564;
+    background: #7f7f7f46;
+    -webkit-backdrop-filter: blur(20px);  
+    backdrop-filter: blur(20px); 
+}
+#accountDialog {
+    position: fixed;          
+    margin: 0;                
+    inset: 22dvh 5dvw auto auto; 
+
+    width: 90%;
+    min-height: 60%;
+
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    gap: 1rem;
+    padding: 0.4rem;
+
+    border-radius: 15px;
+    border: 4px solid #b07564;
+    background: #7f7f7f46;
+    -webkit-backdrop-filter: blur(20px);  
+    backdrop-filter: blur(20px); 
+}
+#createMission:open, #editMission:open, #authDialog:open, #accountDialog:open {
     display: flex;
 }
 it > p {
     padding: 0 1px;
-    margin: 4px 0;
+    margin: 6px 4px;
+    margin-bottom: 0 !important;
     
     font-size: 1rem;
     opacity: 0.4;
@@ -142,6 +184,8 @@ button {
 
     font-size: 2.5rem;
     color: var(--white);
+
+    border-radius: 15px;
 
     height: 100%;
     width: 4rem;
@@ -193,13 +237,56 @@ form {
     justify-content: space-between;
 
 }
-#createMission, #editMission {
+#authForm {
+    align-items: flex-start !important;
+    gap: 2rem;
+    padding: 0.4rem;
+    box-sizing: border-box;
+}
+#authForm li {
+    align-items: stretch;
+}
+
+#authForm button {
+    height: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+#accountDialog button {
+    background: transparent;
+    outline: none;
+    border: none;
+
+    font-size: 2.5rem;
+    color: var(--white);
+
+    border-radius: 15px;
+    background: var(--red);
+
+    height: max-content;
+    width: 90%;
+}
+a {
+    outline: none;
+    border: none;
+
+    font-size: 2.5rem;
+    color: var(--white);
+
+    border-radius: 15px;
+
+    text-align: center;
+    height: max-content;
+    width: 90%;
+}
+#createMission, #editMission, #authDialog, #accountDialog {
     color: var(--white);
     max-width: 90dvw;
     max-height: 90dvh;
     overflow: auto;
 }
-#createMission::backdrop, #editMission::backdrop {
+#createMission::backdrop, #editMission::backdrop, #authDialog::backdrop {
     background: #080312a0;
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
@@ -273,10 +360,11 @@ form {
 select option { color: var(--black); }
 input:focus-visible, select:focus-visible { border-color: var(--yellow); }
 
-@media (min-width: 640px) {
+@media (orientation: landscape) {
     #createMission:open { flex-direction: row; }
     #editMission:open { flex-direction: row; }
     .tabs { flex-direction: column; width: 9rem; }
+    #accountDialog { width: 35dvw; }
 }
 .mission { 
     width: 90dvw; 
