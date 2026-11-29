@@ -9,7 +9,7 @@ const KEY  = 'keept.missions'
 //------------------ supabase -----------------//
 
 import {createClient} from 'https://esm.sh/@supabase/supabase-js@2'
-import {projectURL, ANON} from 'config.js'
+import { projectURL, ANON } from './config.js'
 
 
 const sb = createClient(projectURL, ANON)
@@ -39,23 +39,23 @@ sb.auth.onAuthStateChange(async (_event, session) => {
 
 
 //------------------ storage ------------------//
-let missions = load().map(m => {
+let missions = loadMission().map(m => {
     if (m.deadline === undefined && m.deatline !== undefined) {
         m.deadline = m.deatline
     }
     delete m.deatline
     return m
 })
-async function load() {
+async function loadMission() {
     const { data, error } = await sb.from('missions').select('*').order('created_at')
     if (error) { console.error(error); return [] }
     return data
 }
-async function save(m) {
+async function saveMission(m) {
     const { error } = await sb.from('missions').upsert(m)
     if (error) console.error(error)
 }
-async function delete(id) {
+async function deleteMission(id) {
     const { error } = await sb.from('missions').delete().eq('id', id)
     if (error) console.error(error)
 }
