@@ -6,14 +6,58 @@ const editForm = $('editForm')
 const tabs = document.querySelectorAll('.tabs [role=tab]')
 const KEY  = 'keept.missions'
 
-//------------------ storage ------------------//
-let missions = load()
-function load() {
-    try { return JSON.parse(localStorage.getItem(KEY)) || [] }
-    catch { return [] }
+//------------------ supabase -----------------//
+
+import {createClient} from 'https://esm.sh/@supabase/supabase-js@2'
+import {projectURL, ANON} from 'config.js'
+
+
+const sb = createClient(projectURL, ANON)
+let user = null
+
+async function sendCode(email) {
+    const { error } = await sb.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: location.origin + location.pathname },
+    })
+    if (error) throw error
 }
-function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(missions)) } catch {}
+
+async function verifyCode(email, token) {
+    const { error } = await sb.auth.verifyOtp({ email, token, type: 'email' }) 
+    if (error) throw error
+}
+
+sb.auth.onAuthStateChange(async (_event, session) => {
+    user = session?.user ?? null
+    if (!user) return showLogin()
+    await migrateLocal()
+    missions = await loadMissions()
+    render()
+})
+
+
+
+//------------------ storage ------------------//
+let missions = load().map(m => {
+    if (m.deadline === undefined && m.deatline !== undefined) {
+        m.deadline = m.deatline
+    }
+    delete m.deatline
+    return m
+})
+async function load() {
+    const { data, error } = await sb.from('missions').select('*').order('created_at')
+    if (error) { console.error(error); return [] }
+    return data
+}
+async function save(m) {
+    const { error } = await sb.from('missions').upsert(m)
+    if (error) console.error(error)
+}
+async function delete(id) {
+    const { error } = await sb.from('missions').delete().eq('id', id)
+    if (error) console.error(error)
 }
 //------------------ dialog -------------------//
 function setType(t) {
@@ -46,18 +90,17 @@ form.addEventListener('submit', (e) => {
     const f = new FormData(form)
     const type = dlg.dataset.type
     const title = f.get('title').trim()
-    const iconChar = title[0]
     const m = {
         id: crypto.randomUUID(),
         type,
-        icon: (f.get('icon') || '').trim() ||  `${iconChar}`,
-        title: (f.get('title') || '').trim(),
+        icon: (f.get('icon') || '').trim() || [...title][0] || '•',
+        title,
         description: (f.get('description') || '').trim(),
     }
     if (type === 'goal') {
         m.target = Number(f.get('target')) || 1
         m.unit = (f.get('unit') || '').trim()
-        m.deatline = (f.get('date') || '').trim()
+        m.deadline = (f.get('date') || '').trim()
         m.progress = 0
     } else {
         m.times = Number(f.get('times')) || 1
@@ -171,7 +214,19 @@ function card(m) {
 
     el.classList.toggle('done', done)
 
-    el.addEventListener('click', () => openEditModal(m))
+    el.addEventListener('click', (e) => {
+        if (e.target.closest('.hold')) return
+        openEditModal(m)
+    })
+
+    if (!done) {
+        el.append(holdButton(m.type === 'goal' ? 'Hold to add 1' : 'Hold to confirm', () => {
+            if (m.type === 'goal') m.progress++
+            else m.log.push(ymd(new Date()))
+            save()
+            render()
+        }))
+    }
 
     return el
 }
@@ -202,7 +257,7 @@ function openEditModal(m) {
     if (m.type === 'goal') {
         activeDiv.querySelector('[name="target"]').value = m.target
         activeDiv.querySelector('[name="unit"]').value = m.unit || ''
-        activeDiv.querySelector('[name="date"]').value = m.deatline || ''
+        activeDiv.querySelector('[name="date"]').value = m.deadline || ''
     } else {
         activeDiv.querySelector('[name="times"]').value = m.times
         activeDiv.querySelector('[name="unit"]').value = m.unit || ''
@@ -222,13 +277,13 @@ editForm.addEventListener('submit', (e) => {
 
     const value = (name) => activeDiv.querySelector(`[name="${name}"]`).value
     m.title = value('title').trim()
-    m.icon = value('icon').trim() || m.title[0] || ''
+    m.icon = value('icon').trim() || [...m.title][0] || '•'
     m.description = value('description').trim()
 
     if (m.type === 'goal') {
         m.target = Number(value('target')) || 1
         m.unit = value('unit').trim()
-        m.deatline = value('date')
+        m.deadline = value('date')
     } else {
         m.times = Number(value('times')) || 1
         m.unit = value('unit').trim()
@@ -241,6 +296,13 @@ editForm.addEventListener('submit', (e) => {
 })
 
 $('cancelEdit').addEventListener('click', () => editDlg.close())
+$('deleteMission').addEventListener('click', () => {
+    if (!confirm('Delete this mission?')) return
+    missions = missions.filter(m => m.id !== editDlg.dataset.id)
+    save()
+    render()
+    editDlg.close()
+})
 editDlg.addEventListener('click', (e) => {
     if (e.target !== editDlg) return
     const r = editDlg.getBoundingClientRect()
