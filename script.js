@@ -270,22 +270,112 @@ function h(tag, css, txt) {
     if (txt !== undefined) el.textContent = txt
     return el
 }
+const HOLD_MS = 600
+
+let lastAction = 0
+const acted = () => { lastAction = Date.now() }
 
 function holdButton(label, onDone) {
-    const b = h('button', 'hold', label)
-    let t
-    const stop = () => { clearTimeout(t); b.classList.remove('holding') }
-    b.addEventListener('pointerdown', () => {
+    const b = h('button', 'hold')
+    const fill = h('span', 'holdFill')
+    const text = h('span', 'holdText', label)
+    b.append(fill, text)
+    b.style.setProperty('--hold', HOLD_MS + 'ms')
+
+    let t, finished = false
+    const stop = () => {
+        if (finished) return
+        clearTimeout(t)
+        b.classList.remove('holding')
+    }
+    const finish = () => {
+        if (finished) return
+        finished = true
+        clearTimeout(t)
+        b.classList.add('holding', 'done')
+        navigator.vibrate?.(30)
+        setTimeout(onDone, 250)
+    }
+
+    b.addEventListener('pointerdown', (e) => {
+        if (finished) return
+        e.preventDefault()
+        b.setPointerCapture(e.pointerId)
         b.classList.add('holding')
-        t = setTimeout(() => { stop(); navigator.vibrate?.(30); onDone() }, 600)
+        t = setTimeout(finish, HOLD_MS)
     })
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) {
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
         b.addEventListener(ev, stop)
     }
     b.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDone() }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); finish() }
     })
     return b
+}
+function slideConfirm(label, onDone) {
+    const track = h('div', 'slide')
+    const fill = h('div', 'slideFill')
+    const text = h('span', 'slideText', label)
+    const knob = h('div', 'slideKnob')
+    const arrow = h('div', 'icon-arrow-up')
+
+    knob.append(arrow)
+    track.append(fill, text, knob)
+    track.setAttribute('role', 'button')
+    track.setAttribute('aria-label', label)
+    track.tabIndex = 0
+
+    let startY = 0, max = 0, dragging = false, finished = false
+    const measure = () => { max = track.clientHeight - knob.offsetHeight - 8 }
+
+    const set = (y) => {
+        y = Math.max(0, Math.min(max, y))
+        const p = max ? y / max : 0
+        knob.style.transform = `translateY(${-y}px)`
+        fill.style.height = (y + knob.offsetHeight + 8) + 'px'
+        text.style.opacity = 1 - p
+        return p
+    }
+    const finish = () => {
+        if (finished) return
+        finished = true
+        set(max)
+        track.classList.add('done')
+        arrow.className = 'icon-check'
+        navigator.vibrate?.(40)
+        setTimeout(onDone, 800)
+    }
+
+    knob.addEventListener('pointerdown', (e) => {
+        if (finished) return
+        e.preventDefault()
+        measure()
+        dragging = true
+        startY = e.clientY
+        knob.setPointerCapture(e.pointerId)
+        track.classList.add('dragging')
+    })
+    knob.addEventListener('pointermove', (e) => {
+        if (dragging) set(startY - e.clientY)
+    })
+    knob.addEventListener('pointerup', (e) => {
+        if (!dragging) return
+        dragging = false
+        acted()
+        track.classList.remove('dragging')
+        if (set(startY - e.clientY) >= 0.9) finish()
+        else set(0)
+    })
+    knob.addEventListener('pointercancel', () => {
+        dragging = false
+        track.classList.remove('dragging')
+        set(0)
+    })
+    track.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); measure(); finish() }
+    })
+
+    return track
 }
 
 function card(m) {
@@ -324,17 +414,45 @@ function card(m) {
     el.classList.toggle('done', done)
 
     el.addEventListener('click', (e) => {
-        if (e.target.closest('.hold')) return
+        if (Date.now() - lastAction < 500) return
+        if (e.target.closest('.hold, .slide, .addBox')) return
         openEditModal(m)
     })
 
     if (!done) {
-        el.append(holdButton(m.type === 'goal' ? 'Hold to add 1' : 'Hold to confirm', () => {
-            if (m.type === 'goal') m.progress++
-            else m.log.push(ymd(new Date()))
-            saveMission(m)
-            render()
-        }))
+        if (m.type === 'streak') {
+            el.append(slideConfirm('Confirm', () => {
+                acted()
+                m.log.push(ymd(new Date()))
+                saveMission(m)
+                render()
+            }))
+        } else {
+            const addBox = h('div', 'addBox')
+            const amount = h('input', 'addAmount')
+            amount.type = 'number'
+            amount.inputMode = 'decimal'
+            amount.min = '0'
+            amount.step = 'any'
+            amount.value = '1'
+            amount.setAttribute('aria-label', `Amount${m.unit ? ` (${m.unit})` : ''}`)
+
+            const add = () => {
+                const n = Number(amount.value)
+                if (!(n > 0)) { amount.focus(); return }
+                acted()
+                m.progress = Math.round((m.progress + n) * 100) / 100
+                saveMission(m)
+                render()
+            }
+
+            amount.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') { e.preventDefault(); add() }
+            })
+
+            addBox.append(amount, holdButton('Hold to Add', add))
+            el.append(addBox)
+        }
     }
 
     return el
