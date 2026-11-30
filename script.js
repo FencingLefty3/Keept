@@ -146,9 +146,17 @@ $('logOut').addEventListener('click', async () => {
 
 //------------------ storage ------------------//
 async function loadMissions() {
-    const { data, error } = await sb.from('missions').select('*').order('created_at')
+    const { data, error } = await sb.from('missions')
+        .select('*')
+        .order('position', { ascending: true, nullsFirst: false })
+        .order('created_at')
     if (error) { console.error(error); return [] }
     return data
+}
+async function saveOrder() {
+    missions.forEach((m, i) => { m.position = i })
+    const { error } = await sb.from('missions').upsert(missions)
+    if (error) console.error(error)
 }
 async function saveMission(m) {
     const { error } = await sb.from('missions').upsert(m)
@@ -202,6 +210,7 @@ form.addEventListener('submit', (e) => {
     const m = {
         id: crypto.randomUUID(),
         type,
+        position: missions.length,
         icon: (f.get('icon') || '').trim() || [...title][0] || '•',
         title,
         description: (f.get('description') || '').trim(),
@@ -222,7 +231,7 @@ form.addEventListener('submit', (e) => {
     render()
     dlg.close()
 })
-                     
+                    
 //------------------ streaks ------------------//
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -378,10 +387,83 @@ function slideConfirm(label, onDone) {
     return track
 }
 
+function makeDraggable(el, handle) {
+    let pressed = false, dragging = false, downY = 0, startY = 0
+
+    // stop the browser from scrolling, selecting or showing menus on the handle
+    handle.style.touchAction = 'none'
+    handle.style.userSelect = 'none'
+    handle.style.webkitUserSelect = 'none'
+    handle.style.webkitTouchCallout = 'none'
+    for (const ev of ['contextmenu', 'dragstart', 'selectstart']) {
+        handle.addEventListener(ev, (e) => e.preventDefault())
+    }
+
+    const center = (n) => {
+        const b = n.getBoundingClientRect()
+        return b.top + b.height / 2
+    }
+
+    handle.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return
+        e.preventDefault()
+        handle.setPointerCapture(e.pointerId)
+        pressed = true
+        downY = startY = e.clientY
+    })
+
+    handle.addEventListener('pointermove', (e) => {
+        if (!pressed) return
+        if (!dragging) {
+            if (Math.abs(e.clientY - downY) < 6) return   // still just a tap
+            dragging = true
+            el.classList.add('dragging')
+            navigator.vibrate?.(20)
+        }
+
+        el.style.translate = `0 ${e.clientY - startY}px`
+
+        const r = el.getBoundingClientRect()
+        const mid = r.top + r.height / 2
+        const prev = el.previousElementSibling
+        const next = el.nextElementSibling
+
+        if (prev && mid < center(prev)) el.after(prev)
+        else if (next && mid > center(next)) el.before(next)
+        else return
+
+        // the slot changed: keep the card under your finger
+        el.style.translate = ''
+        const offset = r.top - el.getBoundingClientRect().top
+        startY = e.clientY - offset
+        el.style.translate = `0 ${offset}px`
+    })
+
+    const end = () => {
+        if (!pressed) return
+        pressed = false
+        if (!dragging) return          // plain tap: let the click open the edit dialog
+        dragging = false
+        acted()
+        el.classList.remove('dragging')
+        el.style.translate = ''
+
+        const order = [...el.parentNode.children].map(c => c.dataset.id)
+        missions.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+        saveOrder()
+    }
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        handle.addEventListener(ev, end)
+    }
+}
+
 function card(m) {
     const el = h('div', 'mission')
+    el.dataset.id = m.id
     const body = h('div', 'mBody')
-    el.append(h('span', 'mIcon', m.icon), body)
+    const icon = h('span', 'mIcon', m.icon)
+    el.append(icon, body)
+    makeDraggable(el, icon)
     body.append(h('strong', 'mTitle', m.title))
 
     const details = h('li', 'mDetails')
